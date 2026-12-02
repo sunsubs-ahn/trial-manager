@@ -1432,6 +1432,13 @@
         '<p style="height:8px"></p>' +
         '<button type="button" id="bReplace" style="border-color:#f0d4ca;background:#fdf5f2;color:#bd4a24">불러와서 교체하기</button>' +
       '</div>' +
+      '<div class="backup-card"><h3>텍스트로 합치기</h3>' +
+        '<p>피클이 채팅으로 보내준 JSON을 그대로 붙여넣고 버튼을 누르면 지금 기록에 합쳐져요. ' +
+          '목록 <b>[ … ]</b>·<b>{"items": [ … ]}</b>·낱개 <b>{ … }</b> 모두 됩니다.</p>' +
+        '<textarea id="importText" rows="5" spellcheck="false" autocomplete="off" ' +
+          'placeholder=\'{"items": [ { "title": "라운드랩 독도 토너 체험단", "platform": "인스타그램" } ]}\'></textarea>' +
+        '<button type="button" id="bMergeText">텍스트로 합치기</button>' +
+      '</div>' +
       '<div class="backup-card"><h3>초기화</h3>' +
         '<p>이 브라우저에 저장된 모든 기록을 지워요. 내보내기 후에 눌러 주세요.</p>' +
         '<button type="button" id="bWipe" style="border-color:#f0d4ca;background:#fdf5f2;color:#bd4a24">전체 기록 삭제</button>' +
@@ -1447,6 +1454,7 @@
       state.importMode = 'replace';
       $('#importFile').click();
     });
+    $('#bMergeText').addEventListener('click', importPastedText);
     $('#bWipe').addEventListener('click', async function () {
       if (!window.confirm('이 기기에 저장된 체험단 기록을 모두 지울까요? 되돌릴 수 없어요.')) return;
       try { await dbClear(); } catch (e) { console.error(e); }
@@ -1463,7 +1471,11 @@
   $('#btnFootBackup').addEventListener('click', openBackup);
 
   function normalizeImported(raw) {
-    const arr = Array.isArray(raw) ? raw : (raw && Array.isArray(raw.items) ? raw.items : null);
+    const arr = Array.isArray(raw)
+      ? raw
+      : (raw && Array.isArray(raw.items)
+        ? raw.items
+        : (raw && typeof raw === 'object' && String(raw.title || '').trim() ? [raw] : null));
     if (!arr) return null;
     const out = [];
     arr.forEach(function (entry) {
@@ -1493,6 +1505,58 @@
     return out;
   }
 
+  /* 같은 id는 더 최근(updatedAt) 것으로, 새 id는 더해서 합친다. */
+  function mergeCollections(base, incoming) {
+    const map = {};
+    (base || []).forEach(function (i) { map[i.id] = i; });
+    (incoming || []).forEach(function (i) {
+      const old = map[i.id];
+      if (!old || String(i.updatedAt) >= String(old.updatedAt)) map[i.id] = i;
+    });
+    return Object.keys(map).map(function (k) { return map[k]; });
+  }
+
+  async function persistAll(list) {
+    await dbClear();
+    for (let i = 0; i < list.length; i++) await dbPut(list[i]);
+  }
+
+  /* 채팅으로 받은 JSON은 ```json … ``` 코드블록이나 BOM이 섞여 오기도 한다. */
+  function stripJsonWrapping(text) {
+    let t = String(text == null ? '' : text).replace(/^\uFEFF/, '').trim();
+    const fence = /^```[a-zA-Z]*\s*\n?([\s\S]*?)\n?```$/.exec(t);
+    if (fence) t = fence[1].trim();
+    return t;
+  }
+
+  async function importPastedText() {
+    const box = $('#importText');
+    if (!box) return;
+    const raw = stripJsonWrapping(box.value);
+    if (!raw) { toast('붙여넣은 텍스트가 비어 있어요'); box.focus(); return; }
+    let parsed;
+    try { parsed = JSON.parse(raw); } catch (e) {
+      toast('JSON 형식이 아니에요. 피클이 보내준 JSON을 그대로 붙여넣어 주세요');
+      box.focus();
+      return;
+    }
+    const items = normalizeImported(parsed);
+    if (!items) { toast('체험단 목록이 담긴 JSON이 아니에요'); return; }
+    if (!items.length) { toast('합칠 체험단 기록이 없어요'); return; }
+    const merged = mergeCollections(state.items, items);
+    try {
+      await persistAll(merged);
+    } catch (e) {
+      console.error(e);
+      toast('저장에 실패했어요. 잠시 뒤 다시 시도해 주세요');
+      return;
+    }
+    state.items = merged;
+    box.value = '';
+    renderAll();
+    toast(items.length + '건을 합쳐서 저장했어요');
+  }
+
   $('#importFile').addEventListener('change', function (event) {
     const file = event.target.files && event.target.files[0];
     event.target.value = '';
@@ -1511,21 +1575,9 @@
       if (mode === 'replace' && state.items.length) {
         if (!window.confirm('지금 기록을 모두 지우고 불러온 ' + items.length + '건으로 바꿀까요?')) return;
       }
-      let merged;
-      if (mode === 'replace') {
-        merged = items;
-      } else {
-        const map = {};
-        state.items.forEach(function (i) { map[i.id] = i; });
-        items.forEach(function (i) {
-          const old = map[i.id];
-          if (!old || String(i.updatedAt) >= String(old.updatedAt)) map[i.id] = i;
-        });
-        merged = Object.keys(map).map(function (k) { return map[k]; });
-      }
+      const merged = mode === 'replace' ? items : mergeCollections(state.items, items);
       try {
-        await dbClear();
-        for (let i = 0; i < merged.length; i++) await dbPut(merged[i]);
+        await persistAll(merged);
       } catch (e) {
         console.error(e);
         toast('저장에 실패했어요');
@@ -1538,6 +1590,88 @@
     };
     reader.readAsText(file);
   });
+
+  /* ============================== 이벤트 찾기 ============================== */
+  const PICKLE_REQUEST_TEXT = '오늘 로그인 없이 응모 가능한 공공기관·지자체 경품 이벤트 새로 찾아서 알려줘';
+
+  const FIND_LINKS = [
+    {
+      q: '"만족도 조사" 모바일 상품권 네이버폼',
+      label: '"만족도 조사" 모바일 상품권 네이버폼',
+      sub: '설문만 하면 상품권·기프티콘을 주는 기관 설문'
+    },
+    {
+      q: '"웹진" "퀴즈" 기프티콘',
+      label: '"웹진" "퀴즈" 기프티콘',
+      sub: '기관 웹진·소식지 퀴즈 경품'
+    },
+    {
+      q: '공공기관 지자체 경품 이벤트 응모',
+      label: '공공기관·지자체 경품 이벤트',
+      sub: '구청·공단·협회가 여는 추첨 이벤트'
+    }
+  ];
+
+  function findSearchURL(query) {
+    return 'https://www.google.com/search?q=' + encodeURIComponent(query) + '&hl=ko';
+  }
+
+  function openFind() {
+    const links = FIND_LINKS.map(function (l) {
+      return '<a class="find-link" href="' + escapeHTML(findSearchURL(l.q)) + '" target="_blank" rel="noopener noreferrer">' +
+        '<span class="find-link-label">' + escapeHTML(l.label) + '</span>' +
+        '<span class="find-link-sub">' + escapeHTML(l.sub) + '</span>' +
+      '</a>';
+    }).join('');
+
+    $('#findBody').innerHTML =
+      '<div class="find-card"><h3>검색해서 바로 찾기</h3>' +
+        '<p>누르면 새 탭에서 열려요. 마음에 드는 공고는 [+ 추가]의 붙여넣기 칸에 넣고 [자동 채우기]를 누르면 정리돼요.</p>' +
+        links +
+      '</div>' +
+      '<div class="find-card"><h3>피클에게 새로 찾아 달라고 하기</h3>' +
+        '<p>아래 문구를 복사해 피클 채팅에 붙여넣으면, 오늘 응모할 수 있는 이벤트를 찾아 정리해 줘요.</p>' +
+        '<p class="find-request" id="findRequestText">' + escapeHTML(PICKLE_REQUEST_TEXT) + '</p>' +
+        '<button type="button" id="btnCopyRequest">피클에게 요청 문구 복사</button>' +
+      '</div>';
+
+    $('#btnCopyRequest').addEventListener('click', copyPickleRequest);
+    openModal('findModal');
+  }
+
+  function copyTextFallback(text) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.top = '-1000px';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    let ok = false;
+    try {
+      ta.select();
+      ta.setSelectionRange(0, text.length);
+      ok = document.execCommand('copy');
+    } catch (e) {
+      ok = false;
+    }
+    document.body.removeChild(ta);
+    return ok;
+  }
+
+  function copyPickleRequest() {
+    const done = function () { toast('복사했어요. 피클 채팅에 붙여넣어 주세요'); };
+    const fail = function () { toast('자동 복사가 안 됐어요. 위 문구를 길게 눌러 복사해 주세요'); };
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      navigator.clipboard.writeText(PICKLE_REQUEST_TEXT).then(done).catch(function () {
+        if (copyTextFallback(PICKLE_REQUEST_TEXT)) done(); else fail();
+      });
+      return;
+    }
+    if (copyTextFallback(PICKLE_REQUEST_TEXT)) done(); else fail();
+  }
+
+  $('#btnFindEvent').addEventListener('click', openFind);
 
   /* ============================== 예시 데이터 ============================== */
   function buildSamples() {

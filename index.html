@@ -46,7 +46,18 @@
           </button>
         </div>
       </div>
-      <p class="today" id="todayLabel"></p>
+      <div class="header-sub">
+        <p class="today" id="todayLabel"></p>
+        <button type="button" class="find-btn" id="btnFindEvent" aria-haspopup="dialog" title="새 이벤트 찾기">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="10.5" cy="10.5" r="6.2"></circle>
+            <line x1="15.2" y1="15.2" x2="20" y2="20"></line>
+            <line x1="10.5" y1="7.6" x2="10.5" y2="13.4"></line>
+            <line x1="7.6" y1="10.5" x2="13.4" y2="10.5"></line>
+          </svg>
+          <span>이벤트 찾기</span>
+        </button>
+      </div>
     </header>
 
     <section class="summary" id="summary" aria-label="요약">
@@ -257,6 +268,20 @@
     </div>
   </div>
 
+  <!-- 이벤트 찾기 -->
+  <div class="modal-backdrop" id="findModal" hidden>
+    <div class="modal modal-find" role="dialog" aria-modal="true" aria-labelledby="findTitle">
+      <header class="modal-head">
+        <h2 id="findTitle">이벤트 찾기</h2>
+        <button type="button" class="modal-close" data-close="findModal" aria-label="닫기">✕</button>
+      </header>
+      <div class="modal-body" id="findBody"></div>
+      <footer class="modal-actions">
+        <button type="button" class="btn-ghost" data-close="findModal">닫기</button>
+      </footer>
+    </div>
+  </div>
+
   <!-- 백업 -->
   <div class="modal-backdrop" id="backupModal" hidden>
     <div class="modal modal-backup" role="dialog" aria-modal="true" aria-labelledby="backupTitle">
@@ -271,7 +296,7 @@
     </div>
   </div>
 
-  <input type="file" id="importFile" accept="application/json,.json" hidden />
+  <input type="file" id="importFile" accept=".json,application/json,text/plain" hidden />
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
   <script src="app.js"></script>
