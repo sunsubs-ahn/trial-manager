@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#F9F7F2" />
+  <meta name="description" content="체험단 신청·당첨·리뷰 마감을 한곳에서 관리하는 나만의 PWA. 모든 기록은 기기 안에만 저장됩니다." />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/png" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="체험단 관리" />
+  <title>체험단 당첨 관리</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="header-main">
+        <div class="brand">
+          <span class="brand-dot" aria-hidden="true"></span>
+          <h1 class="app-title">체험단 당첨 관리</h1>
+        </div>
+        <div class="util-group" role="group" aria-label="도구">
+          <button type="button" class="util-btn" id="btnStats" aria-label="당첨 통계" title="당첨 통계">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <line x1="6" y1="20" x2="6" y2="13"></line>
+              <line x1="12" y1="20" x2="12" y2="5"></line>
+              <line x1="18" y1="20" x2="18" y2="9"></line>
+            </svg>
+          </button>
+          <button type="button" class="util-btn" id="btnAlerts" aria-label="마감 알림" title="마감 알림">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"></path>
+              <path d="M13.7 21a2 2 0 0 1-3.4 0"></path>
+            </svg>
+            <span class="util-dot" id="alertDot" hidden></span>
+          </button>
+          <button type="button" class="util-btn" id="btnBackup" aria-label="JSON 백업·복원" title="JSON 백업·복원">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <ellipse cx="12" cy="6" rx="8" ry="3"></ellipse>
+              <path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6"></path>
+              <path d="M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <p class="today" id="todayLabel"></p>
+    </header>
+
+    <section class="summary" id="summary" aria-label="요약">
+      <button type="button" class="summary-card" data-quick="all" aria-pressed="true">
+        <strong class="summary-value" id="sumAll">0</strong>
+        <span class="summary-label">전체</span>
+      </button>
+      <button type="button" class="summary-card" data-quick="active" aria-pressed="false">
+        <strong class="summary-value" id="sumActive">0</strong>
+        <span class="summary-label">진행중</span>
+      </button>
+      <button type="button" class="summary-card" data-quick="done" aria-pressed="false">
+        <strong class="summary-value" id="sumDone">0</strong>
+        <span class="summary-label">완료</span>
+      </button>
+      <button type="button" class="summary-card urgent" data-quick="urgent" aria-pressed="false">
+        <strong class="summary-value" id="sumUrgent">0</strong>
+        <span class="summary-label">7일 내 마감</span>
+      </button>
+    </section>
+
+    <section class="search-row">
+      <div class="search-wrap">
+        <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="7"></circle>
+          <line x1="16.5" y1="16.5" x2="21" y2="21"></line>
+        </svg>
+        <input type="search" id="searchInput" class="search-input" placeholder="제목·플랫폼·키워드·미션 검색" aria-label="체험단 검색" autocomplete="off" />
+        <button type="button" id="btnClearSearch" class="search-clear" aria-label="검색어 지우기" hidden>✕</button>
+      </div>
+      <button type="button" class="add-btn" id="btnAdd">+ 추가</button>
+    </section>
+
+    <section class="filter-row">
+      <div class="segmented" id="segmented" role="tablist" aria-label="진행 상태">
+        <button type="button" class="seg-btn active" role="tab" aria-selected="true" data-seg="전체">전체</button>
+        <button type="button" class="seg-btn" role="tab" aria-selected="false" data-seg="진행중">진행중</button>
+        <button type="button" class="seg-btn" role="tab" aria-selected="false" data-seg="완료">완료</button>
+      </div>
+      <label class="sort-wrap" for="sortSelect">
+        <select id="sortSelect" aria-label="정렬">
+          <option value="deadline">마감일순</option>
+          <option value="announce">발표일순</option>
+          <option value="recent">최신순</option>
+        </select>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="6 9 12 15 18 9"></polyline>
+        </svg>
+      </label>
+    </section>
+
+    <div class="chip-row" id="statusChips" role="group" aria-label="세부 상태 필터"></div>
+
+    <div class="filter-note" id="filterNote" hidden>
+      <span id="filterNoteText">7일 안에 마감되는 항목만 보는 중</span>
+      <button type="button" id="btnClearQuick" aria-label="필터 해제">✕</button>
+    </div>
+
+    <div class="sample-banner" id="sampleBanner" hidden>
+      <span>처음 써 보기 좋게 예시 3건이 들어 있어요.</span>
+      <button type="button" id="btnClearSamples">예시 비우기</button>
+    </div>
+
+    <main class="card-list" id="cardList" aria-live="polite"></main>
+
+    <div class="empty" id="emptyState" hidden>
+      <div class="empty-icon" aria-hidden="true">🗂️</div>
+      <p class="empty-title" id="emptyTitle">아직 등록한 체험단이 없어요</p>
+      <p class="empty-sub" id="emptySub">공고를 붙여넣으면 제목·플랫폼·마감일이 자동으로 채워져요.</p>
+      <button type="button" class="empty-btn" id="btnEmptyAdd">+ 첫 체험단 추가</button>
+    </div>
+
+    <footer class="app-foot">
+      <p>기록은 이 기기 브라우저(IndexedDB)에만 저장돼요 · 외부 전송 없음</p>
+      <p class="foot-actions">
+        <button type="button" id="btnFootIcs">전체 일정 .ics</button>
+        <span aria-hidden="true">·</span>
+        <button type="button" id="btnFootBackup">JSON 백업</button>
+      </p>
+    </footer>
+  </div>
+
+  <!-- 추가 / 편집 -->
+  <div class="modal-backdrop" id="formModal" hidden>
+    <div class="modal modal-form" role="dialog" aria-modal="true" aria-labelledby="formTitle">
+      <header class="modal-head">
+        <h2 id="formTitle">체험단 추가</h2>
+        <button type="button" class="modal-close" data-close="formModal" aria-label="닫기">✕</button>
+      </header>
+      <div class="modal-body">
+        <section class="paste-box">
+          <div class="paste-head">
+            <label for="pasteInput">공고·메모 붙여넣기</label>
+            <span class="paste-hint">제목·플랫폼·날짜·혜택·미션을 읽어요</span>
+          </div>
+          <textarea id="pasteInput" rows="4" placeholder="예) [라운드랩] 독도 토너 체험단 모집&#10;플랫폼: 인스타그램&#10;당첨자 발표: 12월 5일&#10;리뷰 마감: 12월 12일&#10;혜택: 29,000원 상당&#10;미션: 팔로우, 댓글, 포토리뷰"></textarea>
+          <button type="button" class="autofill-btn" id="btnAutofill">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"></path>
+            </svg>
+            자동 채우기
+          </button>
+        </section>
+
+        <div class="field">
+          <label for="fTitle">제목 <em>*</em></label>
+          <input id="fTitle" type="text" placeholder="예) 라운드랩 독도 토너 체험단" maxlength="80" />
+        </div>
+
+        <div class="field-grid">
+          <div class="field">
+            <label for="fPlatform">플랫폼</label>
+            <select id="fPlatform"></select>
+          </div>
+          <div class="field">
+            <label for="fStatus">상태</label>
+            <select id="fStatus"></select>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="fUrl">공고 URL</label>
+          <input id="fUrl" type="url" inputmode="url" placeholder="https://" autocomplete="off" />
+        </div>
+
+        <div class="field-grid three">
+          <div class="field">
+            <label for="fApplied">신청일</label>
+            <input id="fApplied" type="date" />
+          </div>
+          <div class="field">
+            <label for="fAnnounce">발표일</label>
+            <input id="fAnnounce" type="date" />
+          </div>
+          <div class="field">
+            <label for="fDeadline">리뷰 마감일</label>
+            <input id="fDeadline" type="date" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="fBenefit">예상 혜택 금액</label>
+          <div class="money-wrap">
+            <input id="fBenefit" type="text" inputmode="numeric" placeholder="예) 29000" autocomplete="off" />
+            <span class="money-unit">원</span>
+          </div>
+          <p class="hint" id="benefitHint">제품가·상품권 등 받는 혜택을 적어 두면 통계에 쌓여요.</p>
+        </div>
+
+        <div class="field">
+          <label>미션 체크리스트</label>
+          <ul class="mission-editor" id="missionEditor"></ul>
+          <div class="mission-add">
+            <input id="missionInput" type="text" placeholder="미션 추가 (예: 릴스 업로드)" maxlength="30" />
+            <button type="button" id="btnAddMission">추가</button>
+          </div>
+          <div class="mission-suggest" id="missionSuggest" aria-label="자주 쓰는 미션"></div>
+        </div>
+
+        <div class="field">
+          <label for="fMemo">메모</label>
+          <textarea id="fMemo" rows="2" placeholder="배송지·요청사항·담당자 등"></textarea>
+        </div>
+      </div>
+      <footer class="modal-actions">
+        <button type="button" class="btn-danger-ghost" id="btnDeleteItem" hidden>삭제</button>
+        <button type="button" class="btn-ghost" data-close="formModal">취소</button>
+        <button type="button" class="btn-primary" id="btnSaveItem">저장</button>
+      </footer>
+    </div>
+  </div>
+
+  <!-- 상세 -->
+  <div class="modal-backdrop" id="detailModal" hidden>
+    <div class="modal modal-detail" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
+      <header class="modal-head">
+        <h2 id="detailTitle">체험단 상세</h2>
+        <button type="button" class="modal-close" data-close="detailModal" aria-label="닫기">✕</button>
+      </header>
+      <div class="modal-body" id="detailBody"></div>
+      <footer class="modal-actions" id="detailActions"></footer>
+    </div>
+  </div>
+
+  <!-- 통계 -->
+  <div class="modal-backdrop" id="statsModal" hidden>
+    <div class="modal modal-stats" role="dialog" aria-modal="true" aria-labelledby="statsTitle">
+      <header class="modal-head">
+        <h2 id="statsTitle">당첨 성과</h2>
+        <button type="button" class="modal-close" data-close="statsModal" aria-label="닫기">✕</button>
+      </header>
+      <div class="modal-body" id="statsBody"></div>
+      <footer class="modal-actions">
+        <button type="button" class="btn-ghost" data-close="statsModal">닫기</button>
+      </footer>
+    </div>
+  </div>
+
+  <!-- 알림 -->
+  <div class="modal-backdrop" id="alertModal" hidden>
+    <div class="modal modal-alerts" role="dialog" aria-modal="true" aria-labelledby="alertTitle">
+      <header class="modal-head">
+        <h2 id="alertTitle">마감 알림</h2>
+        <button type="button" class="modal-close" data-close="alertModal" aria-label="닫기">✕</button>
+      </header>
+      <div class="modal-body" id="alertBody"></div>
+      <footer class="modal-actions" id="alertActions"></footer>
+    </div>
+  </div>
+
+  <!-- 백업 -->
+  <div class="modal-backdrop" id="backupModal" hidden>
+    <div class="modal modal-backup" role="dialog" aria-modal="true" aria-labelledby="backupTitle">
+      <header class="modal-head">
+        <h2 id="backupTitle">JSON 백업 · 복원</h2>
+        <button type="button" class="modal-close" data-close="backupModal" aria-label="닫기">✕</button>
+      </header>
+      <div class="modal-body" id="backupBody"></div>
+      <footer class="modal-actions">
+        <button type="button" class="btn-ghost" data-close="backupModal">닫기</button>
+      </footer>
+    </div>
+  </div>
+
+  <input type="file" id="importFile" accept="application/json,.json" hidden />
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

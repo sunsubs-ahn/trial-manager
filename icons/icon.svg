@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="체험단 당첨 관리">
+  <rect width="1024" height="1024" rx="230" fill="#2F5D46"/>
+  <circle cx="512" cy="512" r="368" fill="#35684F"/>
+  <polyline points="292,538 456,706 758,374" fill="none" stroke="#F9F7F2" stroke-width="87" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="763" cy="261" r="59" fill="#D65A31" stroke="#F9F7F2" stroke-width="12"/>
+</svg>
