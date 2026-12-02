@@ -1763,6 +1763,15 @@
   function registerSW() {
     if (!('serviceWorker' in navigator)) return;
     if (location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') return;
+    // 이미 예전 버전이 깔린 브라우저라면, 새 버전이 제어를 넘겨받는 순간 한 번만 새로고침해
+    // 예전 캐시의 화면 대신 바로 새 화면을 보여 준다.
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (!hadController || reloaded) return;
+      reloaded = true;
+      window.location.reload();
+    });
     navigator.serviceWorker.register('sw.js').catch(function (e) {
       console.warn('Service Worker 등록 실패', e);
     });
