@@ -1554,6 +1554,8 @@
     state.items = merged;
     box.value = '';
     renderAll();
+    const meta = $('#backupBody .backup-meta');
+    if (meta) meta.textContent = '현재 기록 ' + state.items.length + '건 · ' + fmtTodayLabel();
     toast(items.length + '건을 합쳐서 저장했어요');
   }
 
