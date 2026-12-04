@@ -9,17 +9,43 @@
   const DB_VERSION = 1;
   const STORE = 'items';
 
-  const STATUSES = ['신청완료', '당첨', '리뷰중', '완료', '미선정'];
-  const ACTIVE_STATUSES = ['신청완료', '당첨', '리뷰중'];
-  const DONE_STATUSES = ['완료', '미선정'];
-  const WON_STATUSES = ['당첨', '리뷰중', '완료'];
+  /* 화면에 보이는 상태 순서: 신청완료 → 당첨 → 미당첨 → 완료 */
+  const STATUSES = ['신청완료', '당첨', '미당첨', '완료'];
+  const ACTIVE_STATUSES = ['신청완료', '당첨'];
+  const DONE_STATUSES = ['미당첨', '완료'];
+  const WON_STATUSES = ['당첨', '완료'];
+
+  /* 예전 버전에서 저장했거나 JSON으로 들어온 상태 이름을 지금 이름으로 옮긴다.
+   * '미선정' → '미당첨', '리뷰중' → '당첨' */
+  const STATUS_ALIASES = {
+    '미선정': '미당첨',
+    '리뷰중': '당첨'
+  };
+
+  function normalizeStatus(value, fallback) {
+    const raw = String(value == null ? '' : value).trim();
+    const mapped = STATUS_ALIASES[raw] || raw;
+    if (STATUSES.indexOf(mapped) !== -1) return mapped;
+    return fallback || '신청완료';
+  }
+
+  function statusOf(item) {
+    return normalizeStatus(item && item.status);
+  }
+
+  /* 저장소에 남아 있는 예전 상태 이름을 새 이름으로 맞춘다. */
+  function migrateStoredStatus(item) {
+    if (!item || typeof item !== 'object') return item;
+    const status = statusOf(item);
+    if (status === item.status) return item;
+    return Object.assign({}, item, { status: status });
+  }
 
   const STATUS_TONE = {
     '신청완료': 'st-slate',
     '당첨': 'st-green',
-    '리뷰중': 'st-amber',
-    '완료': 'st-done',
-    '미선정': 'st-muted'
+    '미당첨': 'st-muted',
+    '완료': 'st-done'
   };
 
   const PLATFORMS = ['인스타그램', '네이버폼', '아모레몰', '블로그', '카카오', '유튜브', '쿠팡', '기타'];
@@ -186,15 +212,16 @@
     return Math.round((d.getTime() - todayStart().getTime()) / 86400000);
   }
 
-  /** 지금 챙겨야 할 날짜: 신청완료면 발표일, 당첨·리뷰중이면 리뷰 마감일 */
+  /** 지금 챙겨야 할 날짜: 신청완료면 발표일, 당첨이면 리뷰 마감일 */
   function actionInfo(item) {
     if (!item) return null;
+    const status = statusOf(item);
     let iso = '';
     let kind = '';
-    if (item.status === '신청완료') {
+    if (status === '신청완료') {
       iso = item.announceAt || item.deadlineAt || '';
       kind = item.announceAt ? '발표' : '마감';
-    } else if (item.status === '당첨' || item.status === '리뷰중') {
+    } else if (status === '당첨') {
       iso = item.deadlineAt || '';
       kind = '마감';
     }
@@ -223,7 +250,7 @@
     };
   }
 
-  function isActive(item) { return ACTIVE_STATUSES.indexOf(item.status) !== -1; }
+  function isActive(item) { return ACTIVE_STATUSES.indexOf(statusOf(item)) !== -1; }
   function isUrgent(item) {
     if (!isActive(item)) return false;
     const d = ddayInfo(item);
@@ -427,14 +454,15 @@
     const list = items || [];
     let active = 0, done = 0, urgent = 0, wins = 0, decided = 0, benefitSum = 0;
     list.forEach(function (item) {
+      const st = statusOf(item);
       if (isActive(item)) active++;
-      if (DONE_STATUSES.indexOf(item.status) !== -1) done++;
+      if (DONE_STATUSES.indexOf(st) !== -1) done++;
       if (isUrgent(item)) urgent++;
-      if (WON_STATUSES.indexOf(item.status) !== -1) {
+      if (WON_STATUSES.indexOf(st) !== -1) {
         wins++;
         benefitSum += Number(item.benefit) || 0;
       }
-      if (item.status !== '신청완료') decided++;
+      if (st !== '신청완료') decided++;
     });
     const total = list.length;
     return {
@@ -444,7 +472,7 @@
       urgent: urgent,
       wins: wins,
       decided: decided,
-      lost: list.filter(function (i) { return i.status === '미선정'; }).length,
+      lost: list.filter(function (i) { return statusOf(i) === '미당첨'; }).length,
       benefitSum: benefitSum,
       winRate: total ? Math.round((wins / total) * 1000) / 10 : 0,
       decidedRate: decided ? Math.round((wins / decided) * 1000) / 10 : 0
@@ -454,7 +482,7 @@
   function statusCounts(items) {
     const counts = {};
     STATUSES.forEach(function (s) { counts[s] = 0; });
-    (items || []).forEach(function (i) { if (counts[i.status] != null) counts[i.status]++; });
+    (items || []).forEach(function (i) { const st = statusOf(i); if (counts[st] != null) counts[st]++; });
     return counts;
   }
 
@@ -464,7 +492,7 @@
       const key = item.platform || '기타';
       if (!map[key]) map[key] = { platform: key, total: 0, wins: 0, benefit: 0 };
       map[key].total++;
-      if (WON_STATUSES.indexOf(item.status) !== -1) {
+      if (WON_STATUSES.indexOf(statusOf(item)) !== -1) {
         map[key].wins++;
         map[key].benefit += Number(item.benefit) || 0;
       }
@@ -476,7 +504,7 @@
   function itemSearchText(item) {
     const missions = (item.missions || []).map(function (m) { return m.text; }).join(' ');
     return normalize([
-      item.title, item.platform, item.status, item.memo, item.url,
+      item.title, item.platform, statusOf(item), item.status, item.memo, item.url,
       item.benefit ? String(item.benefit) : '', missions
     ].join(' '));
   }
@@ -527,8 +555,8 @@
     let list = state.items.slice();
     if (state.quick === 'urgent') list = list.filter(isUrgent);
     if (state.seg === '진행중') list = list.filter(isActive);
-    else if (state.seg === '완료') list = list.filter(function (i) { return DONE_STATUSES.indexOf(i.status) !== -1; });
-    if (state.statusChip !== '전체') list = list.filter(function (i) { return i.status === state.statusChip; });
+    else if (state.seg === '완료') list = list.filter(function (i) { return DONE_STATUSES.indexOf(statusOf(i)) !== -1; });
+    if (state.statusChip !== '전체') list = list.filter(function (i) { return statusOf(i) === state.statusChip; });
     if (state.q.trim()) {
       const q = normalize(state.q);
       list = list.filter(function (i) { return itemSearchText(i).indexOf(q) !== -1; });
@@ -554,9 +582,10 @@
     });
   }
 
+  /* 어떤 탭에서도 신청완료 → 당첨 → 미당첨 → 완료 순서를 지킨다. */
   function chipDefs() {
-    if (state.seg === '진행중') return ['전체', '신청완료', '당첨', '리뷰중'];
-    if (state.seg === '완료') return ['전체', '완료', '미선정'];
+    if (state.seg === '진행중') return ['전체', '신청완료', '당첨'];
+    if (state.seg === '완료') return ['전체', '미당첨', '완료'];
     return ['전체'].concat(STATUSES);
   }
 
@@ -565,15 +594,14 @@
     const counts = statusCounts(state.items);
     let scopeItems = state.items;
     if (state.seg === '진행중') scopeItems = scopeItems.filter(isActive);
-    else if (state.seg === '완료') scopeItems = scopeItems.filter(function (i) { return DONE_STATUSES.indexOf(i.status) !== -1; });
+    else if (state.seg === '완료') scopeItems = scopeItems.filter(function (i) { return DONE_STATUSES.indexOf(statusOf(i)) !== -1; });
     const scopeCounts = statusCounts(scopeItems);
     const defs = chipDefs();
     wrap.innerHTML = defs.map(function (name) {
       const active = state.statusChip === name;
       const count = name === '전체' ? scopeItems.length : (scopeCounts[name] || 0);
-      const label = name === '당첨' ? '당첨만 보기' : name;
       return '<button type="button" class="chip' + (active ? ' active' : '') + '" data-chip="' + name + '" aria-pressed="' + active + '">' +
-        escapeHTML(label) + '<span class="chip-count">' + count + '</span></button>';
+        escapeHTML(name) + '<span class="chip-count">' + count + '</span></button>';
     }).join('');
   }
 
@@ -601,6 +629,7 @@
   }
 
   function cardHTML(item) {
+    const status = statusOf(item);
     const info = ddayInfo(item);
     const missions = item.missions || [];
     const doneMissions = missions.filter(function (m) { return m.done; }).length;
@@ -611,20 +640,20 @@
       meta.push('<span>📣 발표 <em class="' + (d !== null && d < 0 ? '' : '') + '">' + fmtShortDate(item.announceAt) + '</em></span>');
     }
     if (item.deadlineAt) {
-      meta.push('<span>📝 리뷰 마감 <em class="' + (item.status !== '완료' && item.status !== '미선정' && daysUntil(item.deadlineAt) !== null && daysUntil(item.deadlineAt) >= 0 && daysUntil(item.deadlineAt) <= 7 ? 'soon-text' : '') + '">' + fmtShortDate(item.deadlineAt) + '</em></span>');
+      meta.push('<span>📝 리뷰 마감 <em class="' + (DONE_STATUSES.indexOf(status) === -1 && daysUntil(item.deadlineAt) !== null && daysUntil(item.deadlineAt) >= 0 && daysUntil(item.deadlineAt) <= 7 ? 'soon-text' : '') + '">' + fmtShortDate(item.deadlineAt) + '</em></span>');
     }
     if (item.benefit) meta.push('<span>🎁 <em>' + formatNumber(item.benefit) + '원</em></span>');
     if (item.appliedAt) meta.push('<span>🗓 신청 ' + fmtShortDate(item.appliedAt) + '</span>');
 
     const pills = STATUSES.map(function (s) {
-      const on = item.status === s;
+      const on = status === s;
       return '<button type="button" class="status-pill" data-act="status" data-status="' + s + '" aria-pressed="' + on + '">' + s + '</button>';
     }).join('');
 
     return '<article class="card' + (info && info.overdue ? ' overdue' : '') + '" data-id="' + escapeHTML(item.id) + '">' +
       '<div class="card-top">' +
         '<div class="card-badges">' +
-          '<span class="status-chip ' + (STATUS_TONE[item.status] || 'st-muted') + '">' + escapeHTML(item.status) + '</span>' +
+          '<span class="status-chip ' + (STATUS_TONE[status] || 'st-muted') + '">' + escapeHTML(status) + '</span>' +
           '<span class="platform-tag">' + escapeHTML(item.platform || '기타') + '</span>' +
           (item.sample ? '<span class="platform-tag">예시</span>' : '') +
         '</div>' +
@@ -929,7 +958,7 @@
     $('#pasteInput').value = '';
     $('#fTitle').value = item.title || '';
     $('#fPlatform').value = PLATFORMS.indexOf(item.platform) !== -1 ? item.platform : '기타';
-    $('#fStatus').value = item.status || '신청완료';
+    $('#fStatus').value = statusOf(item);
     $('#fUrl').value = item.url || '';
     $('#fApplied').value = item.appliedAt || '';
     $('#fAnnounce').value = item.announceAt || '';
@@ -992,7 +1021,7 @@
     const data = {
       title: title,
       platform: $('#fPlatform').value || '기타',
-      status: STATUSES.indexOf($('#fStatus').value) !== -1 ? $('#fStatus').value : '신청완료',
+      status: normalizeStatus($('#fStatus').value),
       url: $('#fUrl').value.trim(),
       appliedAt: $('#fApplied').value || '',
       announceAt: $('#fAnnounce').value || '',
@@ -1078,7 +1107,7 @@
     detailBody.innerHTML =
       '<div class="detail-head-card">' +
         '<div class="detail-badges">' +
-          '<span class="status-chip ' + (STATUS_TONE[item.status] || 'st-muted') + '">' + escapeHTML(item.status) + '</span>' +
+          '<span class="status-chip ' + (STATUS_TONE[statusOf(item)] || 'st-muted') + '">' + escapeHTML(statusOf(item)) + '</span>' +
           '<span class="platform-tag">' + escapeHTML(item.platform || '기타') + '</span>' +
           (item.sample ? '<span class="platform-tag">예시</span>' : '') +
         '</div>' +
@@ -1103,7 +1132,7 @@
       '</section>' +
       '<section class="detail-section"><h3>상태</h3><div class="status-grid">' +
         STATUSES.map(function (s) {
-          return '<button type="button" data-dstatus="' + s + '" aria-pressed="' + (item.status === s) + '">' + s + '</button>';
+          return '<button type="button" data-dstatus="' + s + '" aria-pressed="' + (statusOf(item) === s) + '">' + s + '</button>';
         }).join('') +
       '</div></section>' +
       '<section class="detail-section"><h3>메모</h3>' +
@@ -1195,7 +1224,7 @@
         '<table class="platform-table"><thead><tr><th>플랫폼</th><th class="num">신청</th><th class="num">당첨</th><th class="num">혜택</th></tr></thead>' +
         '<tbody>' + platformRows + '</tbody></table>' +
       '</section>' +
-      '<p class="alert-note">당첨률은 전체 신청 대비, 발표 완료 기준은 결과가 나온 신청(당첨·리뷰중·완료·미선정) 대비예요.</p>';
+      '<p class="alert-note">당첨률은 전체 신청 대비, 발표 완료 기준은 결과가 나온 신청(당첨·미당첨·완료) 대비예요.</p>';
 
     openModal('statsModal');
   }
@@ -1487,7 +1516,7 @@
         id: entry.id ? String(entry.id) : uid(),
         title: title,
         platform: PLATFORMS.indexOf(entry.platform) !== -1 ? entry.platform : (entry.platform ? String(entry.platform) : '기타'),
-        status: STATUSES.indexOf(entry.status) !== -1 ? entry.status : '신청완료',
+        status: normalizeStatus(entry.status),
         url: entry.url ? String(entry.url) : '',
         appliedAt: entry.appliedAt ? String(entry.appliedAt).slice(0, 10) : '',
         announceAt: entry.announceAt ? String(entry.announceAt).slice(0, 10) : '',
@@ -1785,7 +1814,7 @@
     $('#todayLabel').textContent = fmtTodayLabel();
 
     try {
-      state.items = await dbGetAll();
+      state.items = (await dbGetAll()).map(migrateStoredStatus);
     } catch (e) {
       console.error(e);
       state.items = [];
@@ -1821,6 +1850,9 @@
     actionInfo: actionInfo,
     buildICS: buildICS,
     defaultMissions: defaultMissions,
+    normalizeStatus: normalizeStatus,
+    normalizeImported: normalizeImported,
+    STATUSES: STATUSES,
     state: state
   };
 })();

@@ -503,7 +503,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   transition: background 0.12s, color 0.12s, border-color 0.12s;
 }
 .status-pill[aria-pressed="true"] { background: var(--green); border-color: var(--green); color: #fff; }
-.status-pill[data-status="미선정"][aria-pressed="true"] { background: #8d887b; border-color: #8d887b; }
+.status-pill[data-status="미당첨"][aria-pressed="true"] { background: #8d887b; border-color: #8d887b; }
 
 .card-actions {
   display: flex;
@@ -892,7 +892,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   color: var(--ink-soft);
 }
 .status-grid button[aria-pressed="true"] { background: var(--green); border-color: var(--green); color: #fff; }
-.status-grid button[data-status="미선정"][aria-pressed="true"] { background: #8d887b; border-color: #8d887b; }
+.status-grid button[data-status="미당첨"][aria-pressed="true"] { background: #8d887b; border-color: #8d887b; }
 .detail-links { display: flex; gap: 8px; margin-top: 4px; }
 .detail-links button {
   flex: 1;

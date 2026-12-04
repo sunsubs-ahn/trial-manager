@@ -1,5 +1,5 @@
 /* 체험단 당첨 관리 — 오프라인 캐시 */
-const CACHE_NAME = 'trial-manager-v3';
+const CACHE_NAME = 'trial-manager-v4';
 const ASSETS = [
   './',
   './index.html',
