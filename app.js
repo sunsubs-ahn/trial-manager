@@ -650,7 +650,7 @@
       return '<button type="button" class="status-pill" data-act="status" data-status="' + s + '" aria-pressed="' + on + '">' + s + '</button>';
     }).join('');
 
-    return '<article class="card' + (info && info.overdue ? ' overdue' : '') + '" data-id="' + escapeHTML(item.id) + '">' +
+    return '<article class="card' + (info && info.overdue ? ' overdue' : '') + (status === '미당첨' ? ' lost' : '') + '" data-id="' + escapeHTML(item.id) + '">' +
       '<div class="card-top">' +
         '<div class="card-badges">' +
           '<span class="status-chip ' + (STATUS_TONE[status] || 'st-muted') + '">' + escapeHTML(status) + '</span>' +
@@ -670,7 +670,9 @@
       '<div class="card-actions">' +
         '<button type="button" data-act="detail">상세·미션</button>' +
         (item.url ? '<button type="button" class="open-link" data-act="open">공고 열기</button>' : '') +
-        '<button type="button" data-act="ics">.ics</button>' +
+        (status === '미당첨'
+          ? '<button type="button" class="card-del" data-act="delete">미당첨 삭제</button>'
+          : '<button type="button" data-act="ics">.ics</button>') +
       '</div>' +
     '</article>';
   }
@@ -702,6 +704,7 @@
   function renderAll() {
     renderSummary();
     renderChips();
+    renderLostBar();
     renderFilterNote();
     renderList();
     updateAlertDot();
@@ -725,8 +728,57 @@
       window.open(item.url, '_blank', 'noopener');
     } else if (act === 'ics') {
       downloadItemICS(item);
+    } else if (act === 'delete') {
+      confirmDeleteItem(item);
     }
   });
+
+  /* 미당첨 카드에서 바로 지우기 — 실수로 지우지 않도록 한 번 물어본다. */
+  function confirmDeleteItem(item) {
+    if (!item) return Promise.resolve(false);
+    if (!window.confirm("'" + item.title + "' 미당첨 기록을 지울까요? 되돌릴 수 없어요.")) return Promise.resolve(false);
+    return deleteItem(item.id).then(function () {
+      toast('미당첨 기록을 지웠어요');
+      return true;
+    });
+  }
+
+  /* ============================== 미당첨 정리 ============================== */
+  function lostCount() {
+    return state.items.filter(function (i) { return statusOf(i) === '미당첨'; }).length;
+  }
+
+  function renderLostBar() {
+    const bar = $('#lostBar');
+    if (!bar) return;
+    const n = lostCount();
+    bar.hidden = n === 0;
+    if (!n) return;
+    const text = $('#lostBarText');
+    if (text) text.textContent = '미당첨으로 남은 기록';
+    const btn = $('#btnClearLost');
+    if (btn) btn.textContent = '미당첨 ' + n + '건 비우기';
+  }
+
+  async function clearLostItems() {
+    const lost = state.items.filter(function (i) { return statusOf(i) === '미당첨'; });
+    if (!lost.length) { toast('지울 미당첨 기록이 없어요'); return; }
+    if (!window.confirm('미당첨 기록 ' + lost.length + '건을 모두 지울까요? 되돌릴 수 없어요.')) return;
+    for (let i = 0; i < lost.length; i++) {
+      try { await dbDelete(lost[i].id); } catch (e) { console.error(e); }
+    }
+    const ids = {};
+    lost.forEach(function (i) { ids[i.id] = 1; });
+    state.items = state.items.filter(function (i) { return !ids[i.id]; });
+    if (state.openDetailId && ids[state.openDetailId]) {
+      state.openDetailId = null;
+      closeModal('detailModal');
+    }
+    renderAll();
+    toast('미당첨 ' + lost.length + '건을 지웠어요');
+  }
+
+  $('#btnClearLost').addEventListener('click', clearLostItems);
 
   async function setStatus(id, status) {
     if (STATUSES.indexOf(status) === -1) return;

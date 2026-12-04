@@ -338,6 +338,34 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .chip.active { background: var(--green); border-color: var(--green); color: #fff; }
 .chip .chip-count { opacity: 0.6; font-weight: 500; margin-left: 3px; font-size: 12px; }
 
+.lost-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: #f1efe7;
+  border: 1px solid #e3ded0;
+  color: #6f6a5c;
+  border-radius: 12px;
+  padding: 7px 8px 7px 13px;
+  font-size: 13px;
+  margin-bottom: 12px;
+}
+.lost-bar span { letter-spacing: -0.3px; }
+.lost-bar button {
+  flex: none;
+  border: 1px solid #f0d4ca;
+  background: #fdf5f2;
+  color: #bd4a24;
+  border-radius: 9px;
+  padding: 6px 11px;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: -0.3px;
+  white-space: nowrap;
+}
+.lost-bar button:hover { background: #fbeae3; }
+
 .filter-note {
   display: flex;
   align-items: center;
@@ -524,6 +552,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .card-actions button:hover { background: #f4f1e9; }
 .card-actions .open-link { color: var(--green); border-color: var(--green-line); background: var(--green-soft); }
 .card-actions .open-link:hover { background: #dde9e1; }
+.card-actions .card-del { color: #bd4a24; border-color: #f0d4ca; background: #fdf5f2; }
+.card-actions .card-del:hover { background: #fbeae3; }
+.card.lost .card-title { color: #5f5a4e; }
 
 /* ---------- empty / footer ---------- */
 .empty {
