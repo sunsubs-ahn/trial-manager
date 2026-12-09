@@ -609,10 +609,19 @@
 
   function renderFilterNote() {
     const note = $('#filterNote');
-    if (state.quick === 'urgent') {
+    const searching = !!normalize(state.q.trim());
+    const filterOn = state.quick === 'urgent' || state.seg !== '전체' || state.statusChip !== '전체';
+    if (searching && filterOn) {
+      // 탭·칩이 켜져 있어도 검색 결과는 전체에서 나오므로, 왜 다른 탭 항목이 보이는지 알려 준다.
+      $('#filterNoteText').textContent = '검색 중에는 탭·필터와 상관없이 전체에서 찾아요';
+      $('#btnClearQuick').setAttribute('aria-label', '검색어 지우기');
+      note.hidden = false;
+    } else if (state.quick === 'urgent') {
       $('#filterNoteText').textContent = '7일 안에 챙길 일이 있는 항목만 보는 중이에요';
+      $('#btnClearQuick').setAttribute('aria-label', '필터 해제');
       note.hidden = false;
     } else {
+      $('#btnClearQuick').setAttribute('aria-label', '필터 해제');
       note.hidden = true;
     }
   }
@@ -807,6 +816,8 @@
   });
 
   function setSegment(seg) {
+    // 탭을 고르면 검색 모드를 마친다. (검색은 전체에서 찾으므로 켜 둔 채 탭을 바꾸면 탭이 먹히지 않는다)
+    clearSearchInput();
     state.seg = seg;
     state.statusChip = '전체';
     state.quick = null;
@@ -823,6 +834,7 @@
     if (!card) return;
     const quick = card.dataset.quick;
     if (quick === 'urgent') {
+      clearSearchInput();
       if (state.quick === 'urgent') { state.quick = null; }
       else { state.quick = 'urgent'; state.seg = '전체'; state.statusChip = '전체'; syncSegButtons(); }
       renderAll();
@@ -843,6 +855,7 @@
   $('#statusChips').addEventListener('click', function (event) {
     const chip = event.target.closest('[data-chip]');
     if (!chip) return;
+    clearSearchInput();
     state.statusChip = chip.dataset.chip;
     renderChips();
     renderList();
@@ -850,23 +863,33 @@
 
   $('#filterNote').addEventListener('click', function (event) {
     if (event.target.closest('#btnClearQuick')) {
-      state.quick = null;
+      if (normalize(state.q.trim())) {
+        clearSearchInput();
+      } else {
+        state.quick = null;
+      }
       renderAll();
     }
   });
+
+  function clearSearchInput() {
+    state.q = '';
+    $('#searchInput').value = '';
+    $('#btnClearSearch').hidden = true;
+  }
 
   let searchTimer = null;
   $('#searchInput').addEventListener('input', function (event) {
     state.q = event.target.value;
     $('#btnClearSearch').hidden = !state.q;
+    renderFilterNote();
     clearTimeout(searchTimer);
     searchTimer = setTimeout(function () { renderList(); }, 90);
   });
   $('#btnClearSearch').addEventListener('click', function () {
-    state.q = '';
-    $('#searchInput').value = '';
-    $('#btnClearSearch').hidden = true;
+    clearSearchInput();
     renderList();
+    renderFilterNote();
     $('#searchInput').focus();
   });
 
