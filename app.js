@@ -551,16 +551,18 @@
     return copy;
   }
 
+  /* 검색어가 비어 있지 않으면 탭(진행중/완료)·7일 내 마감·상태 칩을 건너뛰고
+     전체 기록에서 찾는다. 검색어를 지우면 보던 탭·필터 그대로 돌아간다. */
   function visibleItems() {
+    const q = normalize(state.q.trim());
+    if (q) {
+      return sortItems(state.items.filter(function (i) { return itemSearchText(i).indexOf(q) !== -1; }));
+    }
     let list = state.items.slice();
     if (state.quick === 'urgent') list = list.filter(isUrgent);
     if (state.seg === '진행중') list = list.filter(isActive);
     else if (state.seg === '완료') list = list.filter(function (i) { return DONE_STATUSES.indexOf(statusOf(i)) !== -1; });
     if (state.statusChip !== '전체') list = list.filter(function (i) { return statusOf(i) === state.statusChip; });
-    if (state.q.trim()) {
-      const q = normalize(state.q);
-      list = list.filter(function (i) { return itemSearchText(i).indexOf(q) !== -1; });
-    }
     return sortItems(list);
   }
 
@@ -690,6 +692,11 @@
         $('#emptyTitle').textContent = '아직 등록한 체험단이 없어요';
         $('#emptySub').textContent = '공고를 붙여넣으면 제목·플랫폼·마감일이 자동으로 채워져요.';
         $('#btnEmptyAdd').hidden = false;
+      } else if (normalize(state.q.trim())) {
+        // 검색은 탭·필터를 무시하고 전체에서 찾으므로, 이때는 필터 탓이 아니다.
+        $('#emptyTitle').textContent = '검색어에 맞는 기록이 없어요';
+        $('#emptySub').textContent = '다른 낱말로 찾아보거나 검색어를 지워 보세요.';
+        $('#btnEmptyAdd').hidden = true;
       } else {
         $('#emptyTitle').textContent = '조건에 맞는 체험단이 없어요';
         $('#emptySub').textContent = '필터를 바꾸거나 검색어를 지워 보세요.';
